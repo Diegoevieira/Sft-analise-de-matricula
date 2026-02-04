@@ -17,36 +17,8 @@ import { PROMPT_A, PROMPT_B, PROMPT_CHECKLIST, obterMetadados } from "./prompts"
 // Tipos Internos
 // ============================================
 
-interface ResultadoMatricula {
-  numero_matricula: string | null;
-  proprietario: {
-    nome_completo: string | null;
-    cpf_cnpj: string | null;
-    estado_civil: string | null;
-    regime_bens: string | null;
-  };
-  imovel: {
-    endereco_completo: string | null;
-    area_total_m2: number | null;
-    area_construida_m2: number | null;
-    descricao: string | null;
-    confrontacoes: {
-      frente: string | null;
-      fundos: string | null;
-      lateral_direita: string | null;
-      lateral_esquerda: string | null;
-    };
-  };
-  registros: {
-    data_abertura: string | null;
-    data_ultimo_registro: string | null;
-    onus_gravames: string[];
-    hipotecas: string[];
-    penhoras: string[];
-    averbacoes: string[];
-  };
-  observacoes: string | null;
-}
+// Resultado A: Texto estruturado da matrícula (v4)
+type ResultadoMatricula = string;
 
 interface ResultadoCertidao {
   tipo_certidao: string | null;
@@ -154,22 +126,24 @@ async function chamarClaudeAPI(
 // ============================================
 
 async function processarMatricula(arquivo: File): Promise<ResultadoMatricula> {
-  console.log("[PIPELINE] Etapa 1: Processando matrícula com Prompt A");
+  console.log("[PIPELINE] Etapa 1: Processando matrícula com Prompt A v4");
 
   const pdfBase64 = await pdfToBase64(arquivo);
   const respostaRaw = await chamarClaudeAPI(pdfBase64, PROMPT_A.prompt);
 
-  // Extrai JSON da resposta (pode vir com markdown)
-  let jsonString = respostaRaw;
-  if (respostaRaw.includes("```json")) {
-    jsonString = respostaRaw.split("```json")[1].split("```")[0].trim();
-  } else if (respostaRaw.includes("```")) {
-    jsonString = respostaRaw.split("```")[1].split("```")[0].trim();
+  // Extrai o bloco de código formatado da resposta
+  let resultado = respostaRaw;
+  if (respostaRaw.includes("```")) {
+    // Remove marcadores de código markdown
+    resultado = respostaRaw.split("```")[1];
+    // Remove possível identificador de linguagem (ex: "text")
+    if (resultado.startsWith("text\n") || resultado.startsWith("markdown\n")) {
+      resultado = resultado.split("\n").slice(1).join("\n");
+    }
+    resultado = resultado.trim();
   }
 
-  const resultado: ResultadoMatricula = JSON.parse(jsonString);
-
-  console.log("[PIPELINE] Resultado A (interno) gerado com sucesso");
+  console.log("[PIPELINE] Resultado A (resumo estruturado) gerado com sucesso");
   return resultado;
 }
 
@@ -209,8 +183,8 @@ async function gerarRelatorioFinal(
 
   const promptComDados = `${PROMPT_CHECKLIST.prompt}
 
-DADOS DA MATRÍCULA (Resultado A):
-${JSON.stringify(resultadoA, null, 2)}
+RESUMO ESTRUTURADO DA MATRÍCULA (Resultado A):
+${resultadoA}
 
 DADOS DA CERTIDÃO (Resultado B):
 ${JSON.stringify(resultadoB, null, 2)}
