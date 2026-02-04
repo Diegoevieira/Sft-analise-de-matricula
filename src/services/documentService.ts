@@ -1,17 +1,91 @@
 /**
  * Serviço de Processamento de Documentos Cartoriais
  *
- * Utiliza IA para extrair dados de PDFs de forma personalizada
- * conforme as exigências de cada cartório.
+ * ARQUITETURA:
+ *
+ * Arquivo A (Matrícula) + Prompt A → Resultado A (interno)
+ * Arquivo B (Certidão) + Prompt B → Resultado B (interno)
+ * Resultado A + Resultado B + Prompt Checklist → Resultado Final (exibido)
+ *
+ * O usuário NUNCA vê Resultado A ou Resultado B.
+ * O usuário NUNCA edita prompts internos.
  */
 
-// Função auxiliar para converter PDF em Base64
+import { PROMPT_A, PROMPT_B, PROMPT_CHECKLIST, obterMetadados } from "./prompts";
+
+// ============================================
+// Tipos Internos
+// ============================================
+
+interface ResultadoMatricula {
+  numero_matricula: string | null;
+  proprietario: {
+    nome_completo: string | null;
+    cpf_cnpj: string | null;
+    estado_civil: string | null;
+    regime_bens: string | null;
+  };
+  imovel: {
+    endereco_completo: string | null;
+    area_total_m2: number | null;
+    area_construida_m2: number | null;
+    descricao: string | null;
+    confrontacoes: {
+      frente: string | null;
+      fundos: string | null;
+      lateral_direita: string | null;
+      lateral_esquerda: string | null;
+    };
+  };
+  registros: {
+    data_abertura: string | null;
+    data_ultimo_registro: string | null;
+    onus_gravames: string[];
+    hipotecas: string[];
+    penhoras: string[];
+    averbacoes: string[];
+  };
+  observacoes: string | null;
+}
+
+interface ResultadoCertidao {
+  tipo_certidao: string | null;
+  numero_certidao: string | null;
+  data_emissao: string | null;
+  data_validade: string | null;
+  requerente: {
+    nome_completo: string | null;
+    cpf_cnpj: string | null;
+  };
+  imovel: {
+    matricula_referencia: string | null;
+    endereco_completo: string | null;
+    area_total_m2: number | null;
+    descricao: string | null;
+  };
+  registros: {
+    proprietario_atual: string | null;
+    onus_encontrados: string[];
+    pendencias: string[];
+    restricoes: string[];
+  };
+  autenticacao: {
+    cartorio: string | null;
+    oficial: string | null;
+    selo: string | null;
+  };
+  observacoes: string | null;
+}
+
+// ============================================
+// Utilitários
+// ============================================
+
 async function pdfToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const base64 = reader.result as string;
-      // Remove o prefixo "data:application/pdf;base64,"
       const base64Data = base64.split(',')[1];
       resolve(base64Data);
     };
@@ -20,20 +94,10 @@ async function pdfToBase64(file: File): Promise<string> {
   });
 }
 
-/**
- * Processa um documento PDF (matrícula ou certidão) e extrai dados conforme prompt personalizado
- *
- * @param arquivo - Arquivo PDF a ser processado
- * @param promptUsuario - Prompt personalizado informando quais dados extrair
- * @param tipoDocumento - Tipo do documento: "matricula" ou "certidao"
- * @returns Dados extraídos em formato de texto estruturado
- */
-export async function processarDocumento(
-  arquivo: File,
-  promptUsuario: string,
-  tipoDocumento: "matricula" | "certidao"
+async function chamarClaudeAPI(
+  pdfBase64: string,
+  promptSistema: string
 ): Promise<string> {
-  // Validação de variável de ambiente
   const apiKey = import.meta.env.VITE_ANTHROPIC_API_KEY;
 
   if (!apiKey) {
@@ -43,178 +107,181 @@ export async function processarDocumento(
     );
   }
 
-  try {
-    // Converte o PDF para base64
-    const pdfBase64 = await pdfToBase64(arquivo);
-
-    // Monta o prompt do sistema baseado no tipo de documento
-    const promptSistema = tipoDocumento === "matricula"
-      ? `Você é um especialista em análise de matrículas imobiliárias brasileiras.
-Sua função é extrair dados específicos de matrículas com precisão jurídica.
-Analise o documento PDF fornecido e extraia SOMENTE os dados solicitados pelo usuário.
-Forneça os dados de forma estruturada, clara e objetiva.
-Se algum dado solicitado não estiver presente no documento, informe explicitamente.`
-      : `Você é um especialista em análise de certidões cartoriais brasileiras.
-Sua função é extrair dados específicos de certidões com precisão jurídica.
-Analise o documento PDF fornecido e extraia SOMENTE os dados solicitados pelo usuário.
-Forneça os dados de forma estruturada, clara e objetiva.
-Se algum dado solicitado não estiver presente no documento, informe explicitamente.`;
-
-    // Chamada à API do Claude
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: "claude-3-5-sonnet-20241022",
-        max_tokens: 4096,
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "document",
-                source: {
-                  type: "base64",
-                  media_type: "application/pdf",
-                  data: pdfBase64,
-                },
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: "claude-3-5-sonnet-20241022",
+      max_tokens: 4096,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "document",
+              source: {
+                type: "base64",
+                media_type: "application/pdf",
+                data: pdfBase64,
               },
-              {
-                type: "text",
-                text: `${promptSistema}\n\nDados a extrair:\n${promptUsuario}`,
-              },
-            ],
-          },
-        ],
-      }),
-    });
+            },
+            {
+              type: "text",
+              text: promptSistema,
+            },
+          ],
+        },
+      ],
+    }),
+  });
 
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(`Erro na API: ${errorData.error?.message || response.statusText}`);
-    }
-
-    const data = await response.json();
-
-    // Extrai o texto da resposta
-    const textoExtraido = data.content[0]?.text || "Nenhum dado foi extraído do documento.";
-
-    return textoExtraido;
-  } catch (error) {
-    console.error("Erro ao processar documento:", error);
-    throw error;
+  if (!response.ok) {
+    const errorData = await response.json();
+    throw new Error(`Erro na API: ${errorData.error?.message || response.statusText}`);
   }
+
+  const data = await response.json();
+  return data.content[0]?.text || "";
 }
 
-/**
- * Cruza dados entre matrícula e certidão, identificando divergências e conformidades
- *
- * @param arquivoMatricula - Arquivo PDF da matrícula
- * @param arquivoCertidao - Arquivo PDF da certidão
- * @param promptCruzamento - Prompt informando quais dados comparar
- * @returns Relatório de conformidade e divergências
- */
-export async function cruzarDados(
-  arquivoMatricula: File,
-  arquivoCertidao: File,
-  promptCruzamento: string
+
+// ============================================
+// ETAPA 1: Processar Matrícula (Interno)
+// ============================================
+
+async function processarMatricula(arquivo: File): Promise<ResultadoMatricula> {
+  console.log("[PIPELINE] Etapa 1: Processando matrícula com Prompt A");
+
+  const pdfBase64 = await pdfToBase64(arquivo);
+  const respostaRaw = await chamarClaudeAPI(pdfBase64, PROMPT_A.prompt);
+
+  // Extrai JSON da resposta (pode vir com markdown)
+  let jsonString = respostaRaw;
+  if (respostaRaw.includes("```json")) {
+    jsonString = respostaRaw.split("```json")[1].split("```")[0].trim();
+  } else if (respostaRaw.includes("```")) {
+    jsonString = respostaRaw.split("```")[1].split("```")[0].trim();
+  }
+
+  const resultado: ResultadoMatricula = JSON.parse(jsonString);
+
+  console.log("[PIPELINE] Resultado A (interno) gerado com sucesso");
+  return resultado;
+}
+
+// ============================================
+// ETAPA 2: Processar Certidão (Interno)
+// ============================================
+
+async function processarCertidao(arquivo: File): Promise<ResultadoCertidao> {
+  console.log("[PIPELINE] Etapa 2: Processando certidão com Prompt B");
+
+  const pdfBase64 = await pdfToBase64(arquivo);
+  const respostaRaw = await chamarClaudeAPI(pdfBase64, PROMPT_B.prompt);
+
+  // Extrai JSON da resposta
+  let jsonString = respostaRaw;
+  if (respostaRaw.includes("```json")) {
+    jsonString = respostaRaw.split("```json")[1].split("```")[0].trim();
+  } else if (respostaRaw.includes("```")) {
+    jsonString = respostaRaw.split("```")[1].split("```")[0].trim();
+  }
+
+  const resultado: ResultadoCertidao = JSON.parse(jsonString);
+
+  console.log("[PIPELINE] Resultado B (interno) gerado com sucesso");
+  return resultado;
+}
+
+// ============================================
+// ETAPA 3: Gerar Relatório Final (Exibido)
+// ============================================
+
+async function gerarRelatorioFinal(
+  resultadoA: ResultadoMatricula,
+  resultadoB: ResultadoCertidao
 ): Promise<string> {
-  // Validação de variável de ambiente
+  console.log("[PIPELINE] Etapa 3: Gerando relatório final com Prompt Checklist");
+
+  const promptComDados = `${PROMPT_CHECKLIST.prompt}
+
+DADOS DA MATRÍCULA (Resultado A):
+${JSON.stringify(resultadoA, null, 2)}
+
+DADOS DA CERTIDÃO (Resultado B):
+${JSON.stringify(resultadoB, null, 2)}
+
+Gere o relatório de conformidade completo seguindo o formato especificado.`;
+
+  // Aqui não enviamos PDFs, apenas os dados estruturados
   const apiKey = import.meta.env.VITE_ANTHROPIC_API_KEY;
 
   if (!apiKey) {
     throw new Error(
-      "ERRO: Variável de ambiente VITE_ANTHROPIC_API_KEY não está definida. " +
-      "Configure o arquivo .env com sua chave da API da Anthropic Claude."
+      "ERRO: Variável de ambiente VITE_ANTHROPIC_API_KEY não está definida."
     );
   }
 
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: "claude-3-5-sonnet-20241022",
+      max_tokens: 4096,
+      messages: [
+        {
+          role: "user",
+          content: promptComDados,
+        },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json();
+    throw new Error(`Erro na API: ${errorData.error?.message || response.statusText}`);
+  }
+
+  const data = await response.json();
+  const relatorio = data.content[0]?.text || "Não foi possível gerar o relatório.";
+
+  console.log("[PIPELINE] Relatório final gerado com sucesso");
+  return relatorio;
+}
+
+// ============================================
+// FUNÇÃO PRINCIPAL: Pipeline Completo
+// ============================================
+
+export async function analisarConformidade(
+  arquivoMatricula: File,
+  arquivoCertidao: File
+): Promise<string> {
+  console.log("[PIPELINE] Iniciando análise de conformidade");
+  console.log("[PIPELINE] Versão do sistema:", obterMetadados().versao_sistema);
+
   try {
-    // Converte ambos os PDFs para base64
-    const pdfMatriculaBase64 = await pdfToBase64(arquivoMatricula);
-    const pdfCertidaoBase64 = await pdfToBase64(arquivoCertidao);
+    // Etapa 1: Processar Matrícula (Resultado A - interno)
+    const resultadoA = await processarMatricula(arquivoMatricula);
 
-    const promptSistema = `Você é um especialista em conformidade de documentos cartoriais brasileiros.
-Sua função é comparar dados entre matrícula e certidão, identificando:
-1. CONFORMIDADES: Dados que estão idênticos ou compatíveis
-2. DIVERGÊNCIAS CRÍTICAS: Diferenças que podem indicar problemas jurídicos
-3. DIVERGÊNCIAS MENORES: Variações de grafia, formatação ou abreviações
-4. AUSÊNCIAS: Informações presentes em um documento mas ausentes no outro
+    // Etapa 2: Processar Certidão (Resultado B - interno)
+    const resultadoB = await processarCertidao(arquivoCertidao);
 
-Forneça um relatório estruturado, claro e objetivo com:
-- Lista de conformidades encontradas
-- Lista de divergências críticas (se houver)
-- Lista de divergências menores (se houver)
-- Lista de ausências de informação
-- Avaliação geral de conformidade (APROVADO / ATENÇÃO / REPROVADO)
-- Recomendações (se aplicável)`;
+    // Etapa 3: Gerar Relatório Final (único resultado exibido)
+    const relatorioFinal = await gerarRelatorioFinal(resultadoA, resultadoB);
 
-    // Chamada à API do Claude com ambos os documentos
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: "claude-3-5-sonnet-20241022",
-        max_tokens: 8192,
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: "MATRÍCULA:",
-              },
-              {
-                type: "document",
-                source: {
-                  type: "base64",
-                  media_type: "application/pdf",
-                  data: pdfMatriculaBase64,
-                },
-              },
-              {
-                type: "text",
-                text: "CERTIDÃO:",
-              },
-              {
-                type: "document",
-                source: {
-                  type: "base64",
-                  media_type: "application/pdf",
-                  data: pdfCertidaoBase64,
-                },
-              },
-              {
-                type: "text",
-                text: `${promptSistema}\n\nInstruções de comparação:\n${promptCruzamento}`,
-              },
-            ],
-          },
-        ],
-      }),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(`Erro na API: ${errorData.error?.message || response.statusText}`);
-    }
-
-    const data = await response.json();
-
-    // Extrai o relatório da resposta
-    const relatorio = data.content[0]?.text || "Não foi possível gerar o relatório de cruzamento.";
-
-    return relatorio;
+    console.log("[PIPELINE] Análise concluída com sucesso");
+    return relatorioFinal;
   } catch (error) {
-    console.error("Erro ao cruzar dados:", error);
+    console.error("[PIPELINE] Erro na análise:", error);
     throw error;
   }
 }

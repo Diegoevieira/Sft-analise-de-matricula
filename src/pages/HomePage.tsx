@@ -1,16 +1,19 @@
 import { useNavigate } from "react-router-dom";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileText, Scale, GitCompare, Shield, Zap, Settings } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Scale, Shield, Zap, Settings, FileCheck, Lock, TrendingUp } from "lucide-react";
 import { ConfigGuide } from "@/components/ConfigGuide";
+import { obterMetadados } from "@/services/prompts";
 
 export function HomePage() {
   const navigate = useNavigate();
+  const metadados = obterMetadados();
 
   return (
     <div className="relative min-h-screen bg-background">
       <ConfigGuide />
+
       {/* Header */}
       <header className="border-b border-border bg-card/50 backdrop-blur-sm sticky top-0 z-40">
         <div className="container mx-auto px-6 py-4 flex items-center justify-between">
@@ -36,17 +39,18 @@ export function HomePage() {
           </div>
 
           <h2 className="text-4xl md:text-5xl font-bold text-foreground leading-tight">
-            Análise Inteligente de Documentos Cartoriais
+            Análise Automatizada de Conformidade Registral
           </h2>
 
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-            Extraia dados específicos de matrículas e certidões com precisão, adaptando-se às exigências únicas de cada cartório. Sistema personalizado que se ajusta ao seu fluxo de trabalho.
+            Sistema inteligente que valida automaticamente a conformidade entre matrículas e certidões,
+            identificando divergências e gerando relatórios técnicos em segundos.
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
-            <Button size="lg" className="text-base font-medium" onClick={() => navigate("/analise-matricula")}>
+            <Button size="lg" className="text-base font-medium" onClick={() => navigate("/analise-conformidade")}>
               Iniciar Análise
-              <Zap className="w-4 h-4 ml-2" />
+              <FileCheck className="w-4 h-4 ml-2" />
             </Button>
             <Button size="lg" variant="outline" className="text-base font-medium">
               Ver Demonstração
@@ -55,79 +59,66 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Features Grid */}
+      {/* Como Funciona */}
       <section className="container mx-auto px-6 py-16">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto">
-          {/* Card 1: Análise de Matrícula */}
-          <Card className="border-border hover:shadow-lg transition-all duration-300 hover:border-primary/50">
-            <CardHeader className="space-y-3">
-              <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center">
-                <FileText className="w-6 h-6 text-primary" />
-              </div>
-              <CardTitle className="text-xl font-semibold">Análise de Matrícula</CardTitle>
-              <CardDescription className="text-sm leading-relaxed">
-                Extração automatizada de dados de matrículas imobiliárias com precisão jurídica. Identifique proprietários, ônus, gravames e histórico registral.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button className="w-full" variant="secondary" onClick={() => navigate("/analise-matricula")}>
-                Analisar Matrícula
-              </Button>
-            </CardContent>
-          </Card>
+        <div className="max-w-4xl mx-auto">
+          <div className="text-center mb-12">
+            <h3 className="text-3xl font-bold text-foreground mb-4">
+              Como Funciona
+            </h3>
+            <p className="text-muted-foreground text-lg">
+              Pipeline automatizado de análise em 3 etapas
+            </p>
+          </div>
 
-          {/* Card 2: Análise de Certidão */}
-          <Card className="border-border hover:shadow-lg transition-all duration-300 hover:border-primary/50">
-            <CardHeader className="space-y-3">
-              <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center">
-                <Scale className="w-6 h-6 text-primary" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div className="text-center space-y-3">
+              <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-2xl mb-2">
+                <span className="text-2xl font-bold text-primary">1</span>
               </div>
-              <CardTitle className="text-xl font-semibold">Análise de Certidão</CardTitle>
-              <CardDescription className="text-sm leading-relaxed">
-                Processamento inteligente de certidões com extração de informações essenciais. Dados estruturados prontos para validação e conferência.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button className="w-full" variant="secondary" onClick={() => navigate("/analise-certidao")}>
-                Analisar Certidão
-              </Button>
-            </CardContent>
-          </Card>
+              <h4 className="font-semibold text-foreground">Upload dos Documentos</h4>
+              <p className="text-sm text-muted-foreground">
+                Faça upload do PDF da matrícula e da certidão. O sistema aceita diversos formatos.
+              </p>
+            </div>
 
-          {/* Card 3: Cruzamento de Dados */}
-          <Card className="border-border hover:shadow-lg transition-all duration-300 hover:border-primary/50">
-            <CardHeader className="space-y-3">
-              <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center">
-                <GitCompare className="w-6 h-6 text-primary" />
+            <div className="text-center space-y-3">
+              <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-2xl mb-2">
+                <span className="text-2xl font-bold text-primary">2</span>
               </div>
-              <CardTitle className="text-xl font-semibold">Cruzamento de Dados</CardTitle>
-              <CardDescription className="text-sm leading-relaxed">
-                Comparação automática entre matrículas e certidões para detectar divergências, inconsistências e validar conformidade registral.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button className="w-full" variant="secondary" onClick={() => navigate("/cruzamento-dados")}>
-                Comparar Documentos
-              </Button>
-            </CardContent>
-          </Card>
+              <h4 className="font-semibold text-foreground">Processamento Inteligente</h4>
+              <p className="text-sm text-muted-foreground">
+                IA extrai e estrutura dados de ambos documentos automaticamente.
+              </p>
+            </div>
+
+            <div className="text-center space-y-3">
+              <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-2xl mb-2">
+                <span className="text-2xl font-bold text-primary">3</span>
+              </div>
+              <h4 className="font-semibold text-foreground">Relatório Completo</h4>
+              <p className="text-sm text-muted-foreground">
+                Receba relatório técnico com conformidades, divergências e recomendações.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Personalization Section */}
+      {/* Diferenciais */}
       <section className="bg-muted/30 py-16">
         <div className="container mx-auto px-6">
           <div className="max-w-4xl mx-auto">
             <div className="text-center mb-12">
               <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-medium mb-4">
                 <Settings className="w-4 h-4" />
-                Personalização Total
+                Tecnologia Avançada
               </div>
               <h3 className="text-3xl font-bold text-foreground mb-4">
-                Adapta-se às Exigências do Seu Cartório
+                Diferenciais Técnicos
               </h3>
               <p className="text-muted-foreground text-lg max-w-2xl mx-auto leading-relaxed">
-                Cada cartório possui procedimentos e requisitos únicos. Nosso sistema não é engessado como soluções tradicionais.
+                Sistema profissional com arquitetura robusta e auditável
               </p>
             </div>
 
@@ -135,13 +126,14 @@ export function HomePage() {
               <Card className="border-border">
                 <CardHeader>
                   <CardTitle className="text-lg font-semibold flex items-center gap-2">
-                    <Zap className="w-5 h-5 text-primary" />
-                    Prompts Personalizados
+                    <Lock className="w-5 h-5 text-primary" />
+                    Prompts Fixos e Versionados
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    Defina exatamente quais dados extrair de cada documento. Configure campos, padrões e regras conforme sua necessidade específica.
+                    Lógica interna controlada por prompts versionados. Cada análise é rastreável e auditável.
+                    Garantia de consistência e conformidade jurídica.
                   </p>
                 </CardContent>
               </Card>
@@ -150,12 +142,13 @@ export function HomePage() {
                 <CardHeader>
                   <CardTitle className="text-lg font-semibold flex items-center gap-2">
                     <Shield className="w-5 h-5 text-primary" />
-                    Segurança Jurídica
+                    Pipeline Estruturado
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    Processamento seguro com rastreabilidade completa. Mantenha conformidade com as normas da Lei de Registros Públicos.
+                    Processamento em camadas: extração → estruturação → validação → relatório.
+                    Resultados intermediários são internos e não expostos.
                   </p>
                 </CardContent>
               </Card>
@@ -163,13 +156,14 @@ export function HomePage() {
               <Card className="border-border">
                 <CardHeader>
                   <CardTitle className="text-lg font-semibold flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-primary" />
-                    Sem Limitações
+                    <Zap className="w-5 h-5 text-primary" />
+                    Adaptável Sem Customização
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    Diferente de softwares rígidos, você controla exatamente o que será analisado. Ajuste a qualquer momento sem depender de atualizações.
+                    Funciona com qualquer formato de PDF. Não depende de campos fixos ou formulários engessados.
+                    Comportamento controlado por lógica interna.
                   </p>
                 </CardContent>
               </Card>
@@ -177,18 +171,41 @@ export function HomePage() {
               <Card className="border-border">
                 <CardHeader>
                   <CardTitle className="text-lg font-semibold flex items-center gap-2">
-                    <Scale className="w-5 h-5 text-primary" />
-                    Precisão Profissional
+                    <TrendingUp className="w-5 h-5 text-primary" />
+                    Escalável e Seguro
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    Tecnologia de IA treinada especificamente para documentos cartoriais brasileiros, garantindo alta acurácia na extração.
+                    Arquitetura preparada para auditoria, versionamento e escala.
+                    Conformidade com Lei 6.015/73 e normas da Corregedoria.
                   </p>
                 </CardContent>
               </Card>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* CTA Final */}
+      <section className="container mx-auto px-6 py-16">
+        <div className="max-w-3xl mx-auto">
+          <Card className="border-primary/30 bg-primary/5">
+            <CardContent className="p-8 text-center space-y-6">
+              <div>
+                <h3 className="text-2xl font-bold text-foreground mb-2">
+                  Pronto para Começar?
+                </h3>
+                <p className="text-muted-foreground">
+                  Valide conformidade entre matrículas e certidões em segundos
+                </p>
+              </div>
+              <Button size="lg" onClick={() => navigate("/analise-conformidade")}>
+                Analisar Documentos
+                <FileCheck className="w-4 h-4 ml-2" />
+              </Button>
+            </CardContent>
+          </Card>
         </div>
       </section>
 
@@ -202,7 +219,7 @@ export function HomePage() {
               </div>
               <div className="text-sm">
                 <p className="font-semibold text-foreground">DocAnalyzer</p>
-                <p className="text-xs text-muted-foreground">Sistema de Análise Cartorial</p>
+                <p className="text-xs text-muted-foreground">Sistema de Análise Cartorial v{metadados.versao_sistema}</p>
               </div>
             </div>
 
